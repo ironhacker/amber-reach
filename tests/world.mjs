@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { makeSDF, makeRelief, caveDepth } from '../src/field.js';
 import { Flight, MAX_BANK, MAX_TURN } from '../src/flight.js';
+import { Dragon, HOMES } from '../src/dragonbrain.js';
 import { FINDS, THERMALS, BOUNDS, rng } from '../src/world.js';
 import { check } from './lib.mjs';
 
@@ -28,7 +29,17 @@ const sdf = makeSDF(data), relief = makeRelief(data), dt = 1/72, bad = f => ![f.
 
 { // warm air carries you up, and pulling back without it does not climb for ever
   const got = THERMALS.map(([x, z, r, lo, hi]) => { const f = new Flight(sdf); f.p = { x: x + r * .3, y: Math.max(lo, relief.ground(x, z) + 40), z }; f.speed = 22; const y = f.p.y; for (let i = 0; i < 72 * 60; i++) f.step(dt, { turn: .9, pace: -.5 }); return f.p.y - y; });
-  check('every column of warm air lifts', got.every(v => v > 40), got.map(v => `+${v | 0}`).join(' ')); const f = new Flight(sdf); f.p = { x: 2100, y: 600, z: 1900 }; let top = 0; for (let i = 0; i < 72 * 120; i++) { f.step(dt, { climb: 1 }); top = Math.max(top, f.p.y); } check('climbing slows the glider', f.speed < 24, `${f.speed.toFixed(1)} m/s, peaked at ${top | 0} m`); }
+  check('every column of warm air lifts', got.every(v => v > 40), got.map(v => `+${v | 0}`).join(' ')); const f = new Flight(sdf); f.p = { x: 2100, y: 600, z: 1900 }; let top = 0; for (let i = 0; i < 72 * 120; i++) { f.step(dt, { climb: 1, pace: -.3 }); top = Math.max(top, f.p.y); } check('climbing without the engine slows it to a crawl', f.speed < 24 && top < 1040, `${f.speed.toFixed(1)} m/s, peaked at ${top | 0} m`); }
+
+{ // the engine: quick to gather speed, a strong climb, and still held in by the walls at full power
+  const run = (I, n) => { const f = new Flight(sdf); f.p = { x: 2000, y: 330, z: 1500 }; f.yaw = 2.4; let up = 0; const y = f.p.y; for (let i = 0; i < n*72; i++) { f.step(dt, I); up = Math.max(up, f.climb); } return { v: f.speed, up, rose: f.p.y - y }; }, go = run({ pace: 1 }, 4), glide = run({ climb: 1, pace: -.3 }, 12), full = run({ climb: 1, pace: 1 }, 12), pull = run({ climb: 1 }, 12);
+  check('full power gathers speed fast', go.v > 50, `${(go.v*3.6).toFixed(0)} km/h after 4 s, from 94`); check('climbs far harder with the engine', full.rose > glide.rose * 2 && full.up > 18 && pull.rose > glide.rose * 1.3, `in 12 s: +${glide.rose | 0} m gliding, +${pull.rose | 0} m pulling back, +${full.rose | 0} m at full power (${full.up.toFixed(0)} m/s)`);
+  let low = 1e9; for (let k = 0; k < 120; k++) { const f = new Flight(sdf); f.reset(R() * f.tour.length); f.yaw = R() * 6.283; let turn = 0; for (let i = 0; i < 72 * 40; i++) { if (i % 150 === 0) turn = R()*2 - 1; f.step(dt, { pace: 1, turn, climb: k % 2 ? -.6 : 0 }); if (i % 3 === 0) low = Math.min(low, sdf.f(f.p.x, f.p.y, f.p.z)); } } check('full power never reaches rock', low > 2, `closest ${low.toFixed(1)} m`); }
+
+{ // dragons: half an hour beside the tour
+  const f = new Flight(sdf), D = HOMES.map((h, k) => new Dragon(h, sdf, R, k)), low = D.map(() => 1e9), near = D.map(() => 1e9), seen = D.map(() => 0), was = D.map(() => 0); let burnt = 0, odd = 0; f.reset(0); f.engage(true);
+  for (let i = 0; i < 60*36*30; i++) { f.step(1/36, {}); const you = caveDepth(f.p) < .05 ? f : null; D.forEach((d, k) => { d.step(1/36, you); if (i % 3 === 0) low[k] = Math.min(low[k], sdf.f(...d.p)); const q = Math.hypot(d.p[0]-f.p.x, d.p[1]-f.p.y, d.p[2]-f.p.z); near[k] = Math.min(near[k], q); if (d.visit > 0 && !was[k]) seen[k]++; was[k] = d.visit > 0; if (d.fire > .2 && d.fire < 1.7 && q < 28) { const g = d.dir(); if ((g[0]*(f.p.x-d.p[0]) + g[1]*(f.p.y-d.p[1]) + g[2]*(f.p.z-d.p[2]))/q > .9) burnt++; } if (!d.p.every(Number.isFinite)) odd++; }); }
+  check('dragons keep clear of rock', Math.min(...low) > 9 && !odd, low.map(v => v.toFixed(0)).join(', ') + ' m'); check('dragons come to look, but not too close', seen.every(n => n >= 1 && n < 16) && Math.min(...near) > 14, `${seen.join(', ')} visits; nearest ${near.map(v => v.toFixed(0)).join(', ')} m`); check('dragons never breathe fire at you', burnt === 0); }
 
 { // same flight at different frame rates ends in nearly the same place
   const fly = h => { const f = new Flight(sdf); f.reset(150); for (let i = 0; i < 20 / h; i++) f.step(h, { turn: .35, climb: .2 }); return f; }, a = fly(1/72), b = fly(1/36), c = fly(1/120); check('flies the same at any frame rate', Math.hypot(a.p.x-b.p.x, a.p.y-b.p.y, a.p.z-b.p.z) < 14 && Math.hypot(a.p.x-c.p.x, a.p.y-c.p.y, a.p.z-c.p.z) < 14, `36 vs 72 fps: ${Math.hypot(a.p.x-b.p.x, a.p.y-b.p.y, a.p.z-b.p.z).toFixed(1)} m after 20 s`); }

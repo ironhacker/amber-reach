@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Amber Reach: a golden-hour glider flight for Quest 3</title>
-<meta name="description" content="Fly a quiet glider through canyons, waterfalls, clouds and a glowing cave at sunset. WebXR for Meta Quest 3 and desktop.">
+<title>Amber Reach: a golden-hour flight for Quest 3</title>
+<meta name="description" content="Fly a light propeller plane through canyons, waterfalls, clouds and a glowing cave at sunset. WebXR for Meta Quest 3 and desktop.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='16' fill='%23b4532a'/><circle cx='16' cy='18' r='7' fill='%23ffd48a'/><path d='M3 13q13 5 26 0q-13 8-26 0' fill='%23fff6e8'/></svg>">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <style>
@@ -28,18 +28,18 @@ details{margin-top:20px;color:var(--soft);max-width:46em}summary{cursor:pointer;
 <body>
 <main id="menu">
   <h1>Amber Reach</h1>
-  <p>Fly a quiet glider through one long golden evening. Eight hidden places wait off the route. There is no timer, and you cannot crash.</p>
+  <p>Fly a light propeller plane through one long golden evening: open the engine to climb and race, or ease it back and glide in silence. Eight hidden places wait off the route, and dragons keep to the high country. There is no timer, and you cannot crash.</p>
   <div id="load"><div id="bar"></div></div>
   <p id="error" role="alert"></p>
   <div class="go"><button id="vr" disabled>Checking for a headset…</button><button id="fly">Fly here</button><button id="tour">Scenic tour</button></div>
   <p id="novr" hidden style="margin:14px 0 0">For VR, open this page in the Quest browser.</p>
   <details><summary>Controls</summary><dl>
-    <dt>Left stick</dt><dd>Turn and bank; pull back to climb, push to dive. Click it for a level horizon</dd><dt>Right stick</dt><dd>Turn, and push up or down for speed. Click it to switch to snap turns</dd>
-    <dt>A / B</dt><dd>Scenic tour / reset your seat</dd><dt>X / Y</dt><dd>Mute / return to the start</dd><dt>Bare hands</dt><dd>Pinch and move your hand, as if holding the stick</dd>
-    <dt>Desktop</dt><dd>A and D turn, W dives, S climbs, Shift for speed, C to slow. Drag to look, Space to look ahead, T tour, M mute, R restart</dd></dl></details>
+    <dt>Left stick</dt><dd>Turn and bank; pull back to climb, push to dive. Click it for a level horizon</dd><dt>Right stick</dt><dd>Turn; push up for the engine, down to slow. The right trigger also opens the engine. Click it to switch to snap turns</dd>
+    <dt>A / B</dt><dd>Scenic tour / reset your seat</dd><dt>X / Y</dt><dd>Mute / return to the start</dd><dt>Bare hands</dt><dd>Close a hand round the stick to fly. The blue lever on your left is the engine: forward for power, back to glide. Press the four buttons with a fingertip. You can also pinch in the air and move your hand</dd>
+    <dt>Desktop</dt><dd>A and D turn, W dives, S climbs, Shift for the engine, C to slow. Drag to look, Space to look ahead, T tour, M mute, R restart</dd></dl></details>
 </main>
 <div id="caption" aria-live="polite"><div id="zone"></div><div id="line"></div></div>
-<div id="hud"><span id="alt"></span><span id="speed"></span><span id="count"></span><span id="mode"></span><span id="keys">WASD fly · drag to look · Shift speed · T tour</span></div>
+<div id="hud"><span id="alt"></span><span id="speed"></span><span id="count"></span><span id="mode"></span><span id="keys">WASD fly · drag to look · Shift engine · T tour</span></div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

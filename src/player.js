@@ -1,4 +1,4 @@
-// Turns sticks, keys and dragging into flight, and seats you in the glider.
+// Turns sticks, keys and dragging into flight, and seats you in the plane.
 import * as THREE from 'three';
 import { Flight } from './flight.js';
 
@@ -23,13 +23,14 @@ export class Player {
     if (xr) {
       if (this.place && this.camera.position.lengthSq() > 1e-6 && ++this.wait > 3) { this.seatHead(); this.place = false; } else if (this.place && ++this.idle > 90) { this.place = false; this.seatHead(); }
       for (const h of this.hands) if (h.src) { const left = h.src.handedness === 'left', gp = h.src.gamepad;
-        if (h.src.hand) { if (h.select) { const p = h.ray.position; if (!h.from) h.from = p.clone(); const d = p.clone().sub(h.from).applyQuaternion(this.seat.quaternion); turn += clamp(d.x/.14, -1, 1); climb += clamp(d.y/.12, -1, 1); } continue; }   // bare hands: pinch and move, like holding the stick
+        if (h.src.hand) continue;                              // bare hands work the real stick and throttle: see hands.js
         const ax = gp?.axes || [], x = dz(ax[2] || 0), y = dz(ax[3] || 0);
-        if (left) { turn += x; climb += y; } else { pace -= y; if (!this.snap) turn += x; else if (Math.abs(x) > .6 && this.hopReady) { hop = -Math.sign(x)*Math.PI/6; this.hopReady = false; } else if (Math.abs(x) < .3) this.hopReady = true; }
+        if (left) { turn += x; climb += y; } else { pace += -y + (gp?.buttons[0]?.value || 0); if (!this.snap) turn += x; else if (Math.abs(x) > .6 && this.hopReady) { hop = -Math.sign(x)*Math.PI/6; this.hopReady = false; } else if (Math.abs(x) < .3) this.hopReady = true; }
         for (const [b, name] of [[4, left ? 'mute' : 'tour'], [5, left ? 'restart' : 'reseat'], [3, left ? 'bankStyle' : 'turnStyle']]) { const k = (left ? 'l' : 'r')+b, p = !!gp?.buttons[b]?.pressed; if (p && !this.buttons[k]) this.on[name]?.(); this.buttons[k] = p; } }
+      const q = this.fingers?.read(dt); if (q?.used) { turn += q.turn; climb += q.climb; pace += q.pace; }
     } else if (this.active) { const k = this.keys, a = (p, n) => (k[p] ? 1 : 0) - (k[n] ? 1 : 0); turn = clamp(a('KeyD','KeyA') + a('ArrowRight','ArrowLeft'), -1, 1); climb = clamp(a('KeyS','KeyW') + a('ArrowDown','ArrowUp'), -1, 1); pace = (k.ShiftLeft || k.ShiftRight ? 1 : 0) - (k.KeyC ? 1 : 0); }
-    turn = clamp(turn, -1, 1); climb = clamp(climb, -1, 1); if (fl.auto && (Math.abs(turn) + Math.abs(climb) > .3 || hop)) { fl.auto = false; this.on.tourEnd?.(); }
-    const e = Math.min(1, dt*6); I.turn += (turn-I.turn)*e; I.climb += (climb-I.climb)*e; I.pace += (pace-I.pace)*e;
+    turn = clamp(turn, -1, 1); climb = clamp(climb, -1, 1); pace = clamp(pace, -1, 1); if (fl.auto && (Math.abs(turn) + Math.abs(climb) > .3 || hop)) { fl.auto = false; this.on.tourEnd?.(); }
+    const e = Math.min(1, dt*6); I.turn += (turn-I.turn)*e; I.climb += (climb-I.climb)*e; I.pace += (pace-I.pace)*e; if (this.fingers?.held) { I.turn = turn; I.climb = climb; I.pace = pace; }
     if (this.active || fl.auto) fl.step(dt, { turn, climb, pace, hop });
     const s = this.ship, p = fl.p; s.position.set(p.x, p.y, p.z); s.rotation.set(fl.gamma*(this.level ? .12 : .42), fl.yaw, this.level ? 0 : fl.bank);
     if (!xr) { this.camera.position.set(0,0,0); this.camera.rotation.set(this.look[1], this.look[0], 0); }
