@@ -1,0 +1,9 @@
+// Contact shots for judging the scenery by eye: node tests/look.mjs <out dir> [name ...]   (names below, or d=metres along the tour)
+import { serve, browser, watch } from './lib.mjs';
+const VIEWS = {
+  gate: { d: 150 }, canyon: { d: 900 }, canyon2: { d: 1700 }, arch: { d: 1260 }, towers: { d: 2350 }, stair: { d: 3240 }, stair2: { pos: [1290, 190, 300], yaw: -88, look: [0, 2] }, rim: { pos: [1330, 470, 420], yaw: -60, look: [0, -12] },
+  clouds: { d: 5000 }, clouds2: { d: 5700 }, isles: { d: 6560 }, isles2: { pos: [260, 640, -1290], yaw: 60, look: [0, -4] }, mouth: { d: 7480 }, cave: { d: 8060 }, cave2: { d: 8230 }, exit: { d: 8560 }, coast: { d: 9000 }, coast2: { d: 9700 , look: [30, -3] }, sunset: { pos: [-1900, 90, -100], yaw: 65, look: [0, 2] }, high: { pos: [100, 760, 900], yaw: 20, look: [0, -14] }, wing: { d: 1700, look: [-70, -8] }, back: { d: 900, look: [150, -5] }, meadow: { pos: [200, 330, 1250], yaw: -150, look: [0, -8] } };
+const [dir, ...names] = process.argv.slice(2), s = await serve(), b = await browser(), page = await b.newPage({ viewport: { width: +(process.env.W || 1200), height: +(process.env.H || 700) } }), errors = watch(page);
+await page.goto(s.url + '?still&fresh&full&' + (process.env.Q || '')); await page.waitForFunction(() => document.body.matches('.ready,.failed'), null, { timeout: 90000 }); await page.addStyleTag({ content: '#menu,#hud,#caption{display:none!important}' });
+for (const n of names.length ? names : Object.keys(VIEWS)) { const v = n.startsWith('d=') ? { d: +n.slice(2).split('@')[0], look: (n.split('@')[1] || '0,-3').split(',').map(Number) } : VIEWS[n], t = Date.now(), r = await page.evaluate(v => window.__game?.shot(v), v); await page.screenshot({ path: `${dir}/${n}.png` }); console.log(n, JSON.stringify(r), Date.now() - t + 'ms'); }
+console.log(errors.slice(0, 6).join('\n')); await b.close(); s.close();

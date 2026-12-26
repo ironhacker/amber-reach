@@ -1,0 +1,36 @@
+// Birds: a small skein that joins you, and flocks that circle wherever the air is rising.
+import * as THREE from 'three';
+import { THERMALS, rng } from './world.js';
+import { merge } from './scenery.js';
+import { material, PLAIN_LIGHT } from './shaders.js';
+
+function birdGeo() { const tri = (pts, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(),3)); g.setIndex(idx.flat()); g.computeVertexNormals(); return g; }, L = [];
+  const rings = [[-.62,.004,0],[-.50,.022,.012],[-.36,.026,.012],[-.22,.055,0],[.02,.085,0],[.26,.055,.004],[.42,.018,.01]], S = 7, p = [], ix = []; for (const [z,r,y] of rings) for (let i = 0; i <= S; i++) { const a = i/S*6.283; p.push([Math.cos(a)*r, Math.sin(a)*r*.9+y, z]); } for (let r = 0; r < rings.length-1; r++) for (let i = 0; i < S; i++) { const a = r*(S+1)+i, b = a+S+1; ix.push([a,b,a+1],[a+1,b,b+1]); } L.push({ g: tri(p, ix) });
+  L.push({ g: tri([[0,.012,.36],[-.10,.012,.66],[0,.014,.70],[.10,.012,.66]], [[0,1,2],[0,2,3]]) });
+  for (const s of [-1,1]) { const N = 7, w = [], wi = []; for (let i = 0; i <= N; i++) { const u = i/N, x = s*(.05 + u*1.05), ch = .30*(1 - .35*u - .45*u**4), sw = .02 - .10*Math.sin(u*2.4) + .20*u*u; w.push([x,.03,sw - ch*.42], [x,.03,sw + ch*.58]); if (i) { const a = (i-1)*2; wi.push([a,a+2,a+1],[a+1,a+2,a+3]); } } L.push({ g: tri(w, wi), tag: x => Math.abs(x) - .05 }); }
+  return merge(L); }
+const FLAP = /* glsl */`
+vec3 flap(vec3 p, float ph, float amt, inout vec3 n) { float r = aTag, a = sin(ph)*amt, b = sin(ph - .9)*amt; float s = sign(p.x); float ang = a*.55 + .10 + b*.55*smoothstep(.35,1.05,r); if (r > 0.) { p.y += r*sin(ang)*1.0; p.x = s*(.05 + r*cos(ang)); n = normalize(vec3(-s*sin(ang), cos(ang), 0.)); p.z += .05*r*cos(ph); } else p.y -= .035*a; return p; }`;
+const FRAG = PLAIN_LIGHT + /* glsl */`varying vec3 vW, vN, vP; varying float vT, vK; void main() { vec3 N = normalize(vN), V = normalize(cameraPosition - vW); float side = sign(dot(N,V)); N *= side; float s = sunAt(vW), tip = smoothstep(.72,.86,vT); vec3 alb = mix(vec3(.88,.86,.82), vec3(.07,.06,.07), tip); if (vT <= 0.) alb = mix(alb, vec3(.75,.35,.08), smoothstep(-.54,-.57,vP.z)); alb = mix(alb, vec3(.20,.17,.16), vK);
+  float d = dot(N,uSun); vec3 c = alb*(skyFill(N) + uSunCol*s*(max(d,0.) + step(.001,vT)*.42*max(-d,0.)*(1.-tip))); gl_FragColor = vec4(finish(air(c, vW, 0.)), 1.); }`;
+export function buildBirds() {
+  const group = new THREE.Group(), base = birdGeo(), r = rng(17), inst = (n, attrs, mat) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; Object.assign(g.attributes, base.attributes); for (const [k, a, s] of attrs) g.setAttribute(k, new THREE.InstancedBufferAttribute(a, s)); g.instanceCount = n; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; group.add(m); return m; };
+  // flocks: centre + radius, then phase, height, own radius, size
+  const A = [], B = [], flock = (x, y, z, rad, n, size, dark, tall = 40) => { for (let i = 0; i < n; i++) { A.push(x, y, z, rad*(.45 + r()*.75)); B.push(r()*6.283, (r()-.5)*tall, dark, size*(.8 + r()*.4)); } };
+  for (const [x, z, rad, lo, hi] of THERMALS) flock(x, lo + (hi-lo)*.55, z, rad*.7, 9, 1.5, 1, (hi-lo)*.5); flock(-1790, 60, -40, 120, 26, 1.0, 0, 50); flock(-1850, 70, 560, 110, 20, 1.0, 0, 40); flock(-1800, 60, -620, 90, 18, 1.0, 0, 40); flock(-160, 640, -1560, 170, 26, 1.3, 0, 70); flock(1560, 230, 290, 110, 22, 1.0, 0, 120); flock(300, 160, 560, 90, 16, 1.0, 0, 60); flock(1960, 420, 240, 160, 22, 1.4, 0, 30);
+  const n = A.length/4, wild = inst(n, [['iA', new Float32Array(A), 4], ['iB', new Float32Array(B), 4]], material({ side: THREE.DoubleSide, vertex: `attribute float aTag; attribute vec4 iA, iB; varying vec3 vW, vN, vP; varying float vT, vK; ${FLAP}
+    vec3 path(float t) { float a = iB.x + t*9.5/iA.w; return iA.xyz + vec3(cos(a)*iA.w, iB.y + sin(a*2. + iB.x*3.)*5. + sin(t*.31 + iB.x*9.)*4., sin(a)*iA.w*.9); }
+    void main() { vec3 c = path(uTime); if (distance(c, cameraPosition) > 1600.) { gl_Position = vec4(0.,0.,-2.,1.); return; } vec3 d = normalize(path(uTime+.1)-c), n = normal; float glide = smoothstep(-.2,.5, sin(uTime*.35 + iB.x*7.)); vec3 p = flap(position, uTime*(6.5 + iB.x*.3) + iB.x*40., mix(.95,.06,max(glide, iB.z*.75)), n)*iB.w; float bk = -.35; vec3 r = normalize(cross(d, vec3(0.,1.,0.))), u = cross(r, d); vec3 r2 = r*cos(bk) + u*sin(bk), u2 = u*cos(bk) - r*sin(bk);
+      vW = c + r2*p.x + u2*p.y - d*p.z; vN = r2*n.x + u2*n.y - d*n.z; vP = position; vT = aTag; vK = iB.z; gl_Position = projectionMatrix*viewMatrix*vec4(vW,1.); }`, fragment: FRAG }));
+  // companions: seven cranes that hold station off your wing
+  const N = 7, P = new Float32Array(N*4), D = new Float32Array(N*4), form = inst(N, [['iA', P, 4], ['iB', D, 4]], material({ side: THREE.DoubleSide, vertex: `attribute float aTag; attribute vec4 iA, iB; varying vec3 vW, vN, vP; varying float vT, vK; ${FLAP} void main() { vec3 n = normal, d = normalize(iB.xyz); vec3 p = flap(position, iA.w, iB.w, n)*1.25; vec3 r = normalize(cross(d, vec3(0.,1.,0.))), u = cross(r, d); vW = iA.xyz + r*p.x + u*p.y - d*p.z; vN = r*n.x + u*n.y - d*n.z; vP = position; vT = aTag; vK = 0.; gl_Position = projectionMatrix*viewMatrix*vec4(vW,1.); }`, fragment: FRAG }));
+  form.geometry.attributes.iA.setUsage(THREE.DynamicDrawUsage); form.geometry.attributes.iB.setUsage(THREE.DynamicDrawUsage);
+  const birds = Array.from({ length: N }, (_, i) => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), ph: r()*6, f: r()*9, k: i })), T = new THREE.Vector3(), Q = new THREE.Vector3(), W = new THREE.Vector3(); let side = 1, swap = 40, here = 0, ready = false;
+  function update(dt, t, fl, sdf, cave) { // they stay out of the cave, and catch up when you come out
+    const p = fl.p, fx = -Math.sin(fl.yaw), fz = -Math.cos(fl.yaw), rx = -fz, rz = fx; if ((swap -= dt) < 0) { swap = 45 + Math.random()*40; side = -side; } here += ((cave > .1 ? 0 : 1) - here)*Math.min(1, dt*.35); form.visible = here > .03; if (!form.visible) { ready = false; return; }
+    for (const b of birds) { const row = Math.ceil(b.k/2), arm = b.k === 0 ? 0 : b.k%2 ? 1 : -1, ahead = 13 - row*2.6 + Math.sin(t*.23 + b.f)*1.4, lat = side*(12 + arm*row*2.5) + Math.sin(t*.31 + b.f*2)*.9, up = 1.0 + Math.sin(t*.41 + b.f)*.9 + (1-here)*70 + row*.35;
+      T.set(p.x + fx*ahead + rx*lat, p.y + up, p.z + fz*ahead + rz*lat); if (!ready || b.p.distanceTo(T) > 160) { b.p.copy(T); b.v.set(fx*fl.speed, 0, fz*fl.speed); } const k = 1.5; W.set(fx*fl.speed, fl.climb, fz*fl.speed); Q.copy(T).sub(b.p).multiplyScalar(k).clampLength(0, 26).add(W); const s = sdf.f(b.p.x, b.p.y, b.p.z); if (s < 9) Q.y += (9-s)*2.2; b.v.lerp(Q, Math.min(1, dt*2.2)); b.p.addScaledVector(b.v, dt);
+      const climb = b.v.y, effort = Math.max(.12, Math.min(1, .42 + climb*.10 + .45*Math.sin(t*.27 + b.f*1.3))); b.ph += dt*(5.2 + effort*3.4); const i = b.k*4; P[i] = b.p.x; P[i+1] = b.p.y; P[i+2] = b.p.z; P[i+3] = b.ph; D[i] = b.v.x; D[i+1] = b.v.y*.6; D[i+2] = b.v.z; D[i+3] = effort; }
+    ready = true; form.geometry.attributes.iA.needsUpdate = form.geometry.attributes.iB.needsUpdate = true; }
+  return { group, update, birds, thin: k => { wild.geometry.instanceCount = Math.round(n*k); } };
+}

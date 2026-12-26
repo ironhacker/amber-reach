@@ -1,0 +1,15 @@
+{
+  "name": "amber-reach",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "bake": "node --max-old-space-size=12000 tools/bake.mjs",
+    "test": "node tests/world.mjs && node tests/desktop.mjs && node tests/quest.mjs"
+  },
+  "devDependencies": {
+    "iwer": "^2.10.0",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.6"
+  }
+}
